@@ -1,5 +1,4 @@
 import React from 'react';
-import { Shield, Wrench, CheckCircle, Clock, MapPin, Award, Users } from 'lucide-react';
 
 const PRICES = [
   { service: 'Выезд мастера и диагностика', price: '0 ₽', note: 'Бесплатно при выполнении ремонта' },
@@ -32,20 +31,22 @@ export default function TrustSection({ onSelectService }) {
         {/* Pricing Table / Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-10">
           {PRICES.map((p, idx) => (
-            <div 
+            <button
               key={idx}
-              className="p-3.5 rounded-2xl border border-slate-200/70 hover:border-blue-400 bg-slate-50/50 hover:bg-white transition-all flex items-center justify-between gap-3 shadow-xs"
+              type="button"
+              onClick={onSelectService}
+              className="w-full text-left p-3.5 rounded-2xl border border-slate-200/70 hover:border-blue-400 bg-slate-50/50 hover:bg-white transition-all flex items-center justify-between gap-3 shadow-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
               <div>
-                <h4 className="font-semibold text-slate-900 text-xs sm:text-sm">{p.service}</h4>
-                <p className="text-[11px] text-slate-500">{p.note}</p>
+                <span className="block font-semibold text-slate-900 text-xs sm:text-sm">{p.service}</span>
+                <span className="block text-[11px] text-slate-500">{p.note}</span>
               </div>
               <div className="text-right shrink-0">
-                <span className="font-black text-slate-900 text-sm sm:text-base text-blue-600">
+                <span className="font-black text-sm sm:text-base text-blue-600">
                   {p.price}
                 </span>
               </div>
-            </div>
+            </button>
           ))}
         </div>
 
@@ -55,7 +56,7 @@ export default function TrustSection({ onSelectService }) {
             <div className="w-10 h-10 rounded-2xl bg-blue-100 text-blue-700 flex items-center justify-center mx-auto mb-2 font-black text-lg">
               94%
             </div>
-            <h5 className="font-bold text-slate-900 text-xs sm:text-sm">За 1 визит</h5>
+            <h3 className="font-bold text-slate-900 text-xs sm:text-sm">За 1 визит</h3>
             <p className="text-[11px] text-slate-500">Без увоза техники в мастерскую</p>
           </div>
 
@@ -63,7 +64,7 @@ export default function TrustSection({ onSelectService }) {
             <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto mb-2 font-black text-lg">
               24
             </div>
-            <h5 className="font-bold text-slate-900 text-xs sm:text-sm">Месяца гарантии</h5>
+            <h3 className="font-bold text-slate-900 text-xs sm:text-sm">Месяца гарантии</h3>
             <p className="text-[11px] text-slate-500">Официальный акт и чек</p>
           </div>
 
@@ -71,7 +72,7 @@ export default function TrustSection({ onSelectService }) {
             <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto mb-2 font-black text-lg">
               14
             </div>
-            <h5 className="font-bold text-slate-900 text-xs sm:text-sm">Мастеров в Москве</h5>
+            <h3 className="font-bold text-slate-900 text-xs sm:text-sm">Мастеров в Москве</h3>
             <p className="text-[11px] text-slate-500">Быстрый выезд в любой округ</p>
           </div>
 
@@ -79,7 +80,7 @@ export default function TrustSection({ onSelectService }) {
             <div className="w-10 h-10 rounded-2xl bg-purple-100 text-purple-700 flex items-center justify-center mx-auto mb-2 font-black text-lg">
               0 ₽
             </div>
-            <h5 className="font-bold text-slate-900 text-xs sm:text-sm">Выезд и осмотр</h5>
+            <h3 className="font-bold text-slate-900 text-xs sm:text-sm">Выезд и осмотр</h3>
             <p className="text-[11px] text-slate-500">При согласии на ремонт</p>
           </div>
         </div>

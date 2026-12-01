@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { 
   ArrowRight, 
   ArrowLeft, 
@@ -11,23 +11,24 @@ import {
   Phone
 } from 'lucide-react';
 import { CONTACT_PHONE } from '../config/contacts.js';
+import {
+  QUIZ_BREAKDOWNS,
+  generateSecureLeadId,
+  normalizeQuizPhoneToE164,
+  computeQuizPricing,
+  buildLeadPayloadFingerprint,
+  writeStoredLeadSession,
+  finalizeConfirmedLeadSession,
+  isConfirmedTerminalDelivery,
+  classifySubmissionFailure,
+  resolveInitialLeadSession,
+  resolveLeadIdForFormChange,
+  resolveLeadIdForSubmission,
+} from '../services/quizLeadSession.js';
 
-export function generateSecureLeadId() {
-  const bytes = new Uint8Array(12); // 96 бит криптостойкой энтропии (24 hex-символа)
-  globalThis.crypto.getRandomValues(bytes);
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
-  return `REQ-${hex}`; // 28 символов (совместимо с GAS v2.3: 8..64 символов, [A-Za-z0-9_-])
-}
+export { generateSecureLeadId, normalizeQuizPhoneToE164, buildLeadPayloadFingerprint };
 
-const BREAKDOWNS = [
-  { id: 'not_cooling', label: 'Не морозит / слабо холодит', icon: '❄️', desc: 'Компрессор работает, но холода нет', basePrice: 1900 },
-  { id: 'not_starting', label: 'Не включается / щёлкает', icon: '🔌', desc: 'Щелкает реле или тишина при включении', basePrice: 1500 },
-  { id: 'leaking', label: 'Течёт вода (внутри или под ним)', icon: '💧', desc: 'Лужа на полу или под нижними ящиками', basePrice: 1100 },
-  { id: 'freezing_ice', label: 'Намерзает шуба / толстый лёд', icon: '🧊', desc: 'Снег на задней стенке в камерах', basePrice: 1400 },
-  { id: 'noisy', label: 'Сильно шумит / стучит / гудит', icon: '🔊', desc: 'Непривычный скрежет или вибрация', basePrice: 1300 },
-  { id: 'error_beep', label: 'Пищит / мигает ошибка на дисплее', icon: '⚠️', desc: 'Коды ошибок или аварийный сигнал', basePrice: 1700 },
-  { id: 'other', label: 'Другая поломка / нужна диагностика', icon: '🔧', desc: 'Опишу мастеру по телефону', basePrice: 1200 },
-];
+const BREAKDOWNS = QUIZ_BREAKDOWNS;
 
 const BRANDS = [
   'Bosch', 'Samsung', 'LG', 'Indesit', 
@@ -58,37 +59,92 @@ const TIMINGS = [
 ];
 
 export default function Quiz({ onQuizSubmit }) {
-  const [step, setStep] = useState(1);
-  const [leadId] = useState(() => generateSecureLeadId());
-  const [formData, setFormData] = useState({
-    breakdown: '',
-    brand: '',
-    district: '',
-    metro: '',
-    urgency: '',
-    name: '',
-    phone: '',
-    company_website: '', // honeypot
-  });
+  const initialSessionRef = useRef(undefined);
+  if (initialSessionRef.current === undefined) {
+    initialSessionRef.current = resolveInitialLeadSession();
+  }
+  const initialSession = initialSessionRef.current;
+
+  const formDataRef = useRef(initialSession.formData);
+  const submittedBindingRef = useRef(initialSession.submittedBinding);
+  const unboundDraftIdRef = useRef(initialSession.unboundDraftId);
+  const submittingRef = useRef(false);
+
+  const [step, setStep] = useState(initialSession.step);
+  const [formData, setFormData] = useState(initialSession.formData);
+  const [leadId, setLeadId] = useState(initialSession.leadId);
   const [phoneError, setPhoneError] = useState('');
   const [submitFeedback, setSubmitFeedback] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isRetryLocked, setIsRetryLocked] = useState(false);
+  const [isRetryLocked, setIsRetryLocked] = useState(initialSession.isRetryLocked);
 
   const totalSteps = 5;
   const progressPercent = Math.round((step / totalSteps) * 100);
 
   // Dynamic price calculation
-  const selectedBreakdownObj = BREAKDOWNS.find((b) => b.label === formData.breakdown);
-  const basePrice = selectedBreakdownObj ? selectedBreakdownObj.basePrice : 1500;
-  const discountedPrice = Math.round(basePrice * 0.90);
+  const { basePrice, discountedPrice } = computeQuizPricing(formData.breakdown);
+
+  const updateFormData = (patch) => {
+    const next = { ...formDataRef.current, ...patch };
+    formDataRef.current = next;
+    setFormData(next);
+
+    const binding = submittedBindingRef.current;
+    if (binding) {
+      const resolved = resolveLeadIdForFormChange({
+        nextFormData: next,
+        submittedBinding: binding,
+        currentUnboundDraftId: unboundDraftIdRef.current,
+      });
+      unboundDraftIdRef.current = resolved.unboundDraftId;
+      setLeadId(resolved.leadId);
+      if (!resolved.matchesBinding) {
+        if (isRetryLocked) setIsRetryLocked(false);
+        if (submitFeedback) setSubmitFeedback(null);
+      }
+      writeStoredLeadSession({
+        submittedBinding: binding,
+        draft: {
+          step,
+          formData: { ...next, company_website: '' },
+          isRetryLocked: false,
+        },
+      });
+    }
+  };
 
   const handleNext = () => {
-    if (step < totalSteps) setStep(step + 1);
+    if (step < totalSteps) {
+      const nextStep = step + 1;
+      setStep(nextStep);
+      if (submittedBindingRef.current) {
+        writeStoredLeadSession({
+          submittedBinding: submittedBindingRef.current,
+          draft: {
+            step: nextStep,
+            formData: { ...formDataRef.current, company_website: '' },
+            isRetryLocked,
+          },
+        });
+      }
+    }
   };
 
   const handleBack = () => {
-    if (step > 1) setStep(step - 1);
+    if (step > 1) {
+      const prevStep = step - 1;
+      setStep(prevStep);
+      if (submittedBindingRef.current) {
+        writeStoredLeadSession({
+          submittedBinding: submittedBindingRef.current,
+          draft: {
+            step: prevStep,
+            formData: { ...formDataRef.current, company_website: '' },
+            isRetryLocked,
+          },
+        });
+      }
+    }
   };
 
   // Format phone number as +7 (XXX) XXX-XX-XX
@@ -103,7 +159,7 @@ export default function Quiz({ onQuizSubmit }) {
     if (val.length >= 7) formatted += '-' + val.substring(6, 8);
     if (val.length >= 9) formatted += '-' + val.substring(8, 10);
 
-    setFormData({ ...formData, phone: formatted.trim() });
+    updateFormData({ phone: formatted.trim() });
     if (val.length === 10) {
       setPhoneError('');
     }
@@ -111,82 +167,108 @@ export default function Quiz({ onQuizSubmit }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (isRetryLocked) return;
+    if (submittingRef.current || isSubmitting || isRetryLocked) return;
 
-    const rawDigits = formData.phone.replace(/\D/g, '');
-    let e164Phone = '';
-
-    // Безопасная нормализация к международному формату E.164 (^\+[1-9]\d{7,14}$)
-    if (formData.phone.startsWith('+') && /^\+[1-9]\d{7,14}$/.test(formData.phone.trim())) {
-      e164Phone = formData.phone.trim();
-    } else if (rawDigits.length === 11 && (rawDigits.startsWith('7') || rawDigits.startsWith('8'))) {
-      e164Phone = '+7' + rawDigits.substring(1);
-    } else if (rawDigits.length === 10) {
-      e164Phone = '+7' + rawDigits;
-    } else {
+    const currentForm = formDataRef.current;
+    const e164Phone = normalizeQuizPhoneToE164(currentForm.phone);
+    if (!e164Phone) {
       setPhoneError('Пожалуйста, введите полный номер телефона в формате +7 (XXX) XXX-XX-XX');
       return;
     }
 
-    if (!/^\+[1-9]\d{7,14}$/.test(e164Phone)) {
-      setPhoneError('Некорректный международный формат номера телефона');
-      return;
-    }
-
+    submittingRef.current = true;
     setPhoneError('');
     setSubmitFeedback(null);
     setIsSubmitting(true);
 
+    const { discountedPrice: submitDiscountedPrice } = computeQuizPricing(currentForm.breakdown);
+    const activeBinding = resolveLeadIdForSubmission({
+      currentForm,
+      e164Phone,
+      prevBinding: submittedBindingRef.current,
+      currentLeadId: leadId,
+    });
+
+    // Fail-safe persistence gate: MUST save { leadId, fingerprint } to sessionStorage before sending POST
+    if (!currentForm.company_website) {
+      const persisted = writeStoredLeadSession({
+        submittedBinding: activeBinding,
+        draft: {
+          step,
+          formData: { ...currentForm, company_website: '' },
+          isRetryLocked: false,
+        },
+      });
+
+      if (!persisted) {
+        submittingRef.current = false;
+        setIsSubmitting(false);
+        setSubmitFeedback({
+          type: 'error',
+          title: 'Не удалось сохранить защиту от повторной отправки',
+          message: 'Хранилище браузера (sessionStorage) недоступно или переполнено. Чтобы исключить риск дублирования заявки, отправка остановлена. Пожалуйста, позвоните диспетчеру напрямую.',
+          retryAllowed: true,
+        });
+        return;
+      }
+    }
+
+    submittedBindingRef.current = activeBinding;
+    unboundDraftIdRef.current = null;
+    if (activeBinding.leadId !== leadId) {
+      setLeadId(activeBinding.leadId);
+    }
+
     const submission = {
-      ...formData,
+      ...currentForm,
       phone: e164Phone,
-      id: leadId,
+      id: activeBinding.leadId,
       discount: '10%',
-      estimatedPrice: `от ${discountedPrice.toLocaleString('ru-RU')} ₽`,
+      estimatedPrice: `от ${submitDiscountedPrice.toLocaleString('ru-RU')} ₽`,
       status: 'NEW',
     };
 
     try {
       const res = await onQuizSubmit(submission);
-      setIsSubmitting(false);
 
-      if (!res || !res.success) {
-        if (res?.error === 'REPAIR_REQUIRED') {
-          setIsRetryLocked(true);
-          setSubmitFeedback({
-            type: 'repair_required',
-            title: 'Заявка уже сохранена и передана на ручную сверку',
-            message: res.message || 'Ваша заявка уже записана в реестр диспетчера. Повторная автоматическая отправка заблокирована, чтобы исключить дубли.',
-            retryAllowed: false,
+      if (res && res.success) {
+        if (isConfirmedTerminalDelivery(res)) {
+          submittedBindingRef.current = null;
+          unboundDraftIdRef.current = null;
+          finalizeConfirmedLeadSession(activeBinding.leadId);
+        } else {
+          // Non-terminal or unconfirmed FSM state (already in Sheets): clear visual draft for modal close, retain ID<->fingerprint guard
+          writeStoredLeadSession({
+            submittedBinding: activeBinding,
+            draft: null,
           });
-          return;
         }
+        return;
+      }
 
-        if (res?.status === 409 || res?.retryAllowed === false) {
-          setSubmitFeedback({
-            type: 'conflict',
-            title: 'Повторная отправка с тем же ID отклонена',
-            message: res?.message || 'Заявка с этим идентификатором уже зарегистрирована в системе. Повторная отправка не требуется.',
-            retryAllowed: false,
-          });
-          return;
-        }
-
-        setSubmitFeedback({
-          type: 'error',
-          title: 'Внимание: не удалось подтвердить отправку',
-          message: res?.message || 'Не удалось подтвердить приём заявки сервером.',
-          retryAllowed: true,
+      const failure = classifySubmissionFailure(res);
+      if (failure.lockRetry) {
+        setIsRetryLocked(true);
+        writeStoredLeadSession({
+          submittedBinding: activeBinding,
+          draft: {
+            step,
+            formData: { ...currentForm, company_website: '' },
+            isRetryLocked: true,
+          },
         });
       }
+      setSubmitFeedback(failure.feedback);
     } catch {
-      setIsSubmitting(false);
       setSubmitFeedback({
         type: 'error',
         title: 'Ошибка соединения',
         message: 'Произошла непредвиденная ошибка при отправке заявки. Данные в форме сохранены.',
         retryAllowed: true,
       });
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
     }
   };
 
@@ -238,7 +320,7 @@ export default function Quiz({ onQuizSubmit }) {
                       key={item.id}
                       type="button"
                       onClick={() => {
-                        setFormData({ ...formData, breakdown: item.label });
+                        updateFormData({ breakdown: item.label });
                       }}
                       className={`flex items-start gap-3 p-3.5 rounded-2xl text-left border transition-all ${
                         isSelected 
@@ -280,7 +362,7 @@ export default function Quiz({ onQuizSubmit }) {
                     <button
                       key={brand}
                       type="button"
-                      onClick={() => setFormData({ ...formData, brand })}
+                      onClick={() => updateFormData({ brand })}
                       className={`p-3 rounded-xl text-center text-xs sm:text-sm font-medium border transition-all ${
                         isSelected 
                           ? 'border-blue-600 bg-blue-600 text-white font-bold shadow-md shadow-blue-500/20' 
@@ -308,7 +390,7 @@ export default function Quiz({ onQuizSubmit }) {
                     <button
                       key={dist.id}
                       type="button"
-                      onClick={() => setFormData({ ...formData, district: dist.label })}
+                      onClick={() => updateFormData({ district: dist.label })}
                       className={`w-full flex items-center justify-between p-3 rounded-xl border text-left transition-all ${
                         isSelected 
                           ? 'border-blue-600 bg-blue-50 ring-1 ring-blue-500' 
@@ -330,15 +412,16 @@ export default function Quiz({ onQuizSubmit }) {
               </div>
 
               <div className="mt-4 pt-3 border-t border-slate-100">
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label htmlFor="quiz-metro-input" className="block text-xs font-medium text-slate-700 mb-1">
                   Станция метро (необязательно):
                 </label>
                 <input
+                  id="quiz-metro-input"
                   type="text"
                   placeholder="Например: Сокол"
                   value={formData.metro}
-                  onChange={(e) => setFormData({ ...formData, metro: e.target.value })}
-                  className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  onChange={(e) => updateFormData({ metro: e.target.value })}
+                  className="w-full px-3 py-2 text-base rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
             </div>
@@ -356,7 +439,7 @@ export default function Quiz({ onQuizSubmit }) {
                   <button
                     key={t.id}
                     type="button"
-                    onClick={() => setFormData({ ...formData, urgency: t.label })}
+                    onClick={() => updateFormData({ urgency: t.label })}
                     className={`w-full flex items-center gap-3.5 p-3.5 rounded-2xl border text-left transition-all ${
                       isSelected 
                         ? 'border-blue-600 bg-blue-50 shadow-sm ring-2 ring-blue-500/20' 
@@ -419,7 +502,11 @@ export default function Quiz({ onQuizSubmit }) {
                 type="text"
                 name="company_website"
                 value={formData.company_website}
-                onChange={(e) => setFormData({ ...formData, company_website: e.target.value })}
+                onChange={(e) => {
+                  const next = { ...formDataRef.current, company_website: e.target.value };
+                  formDataRef.current = next;
+                  setFormData(next);
+                }}
                 className="hidden"
                 tabIndex="-1"
                 autoComplete="off"
@@ -427,33 +514,35 @@ export default function Quiz({ onQuizSubmit }) {
 
               {/* Name */}
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label htmlFor="quiz-name-input" className="block text-xs font-semibold text-slate-700 mb-1">
                   Ваше имя:
                 </label>
                 <input
+                  id="quiz-name-input"
                   type="text"
                   required
                   disabled={isRetryLocked}
                   placeholder="Как к вам обращаться?"
                   value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium disabled:bg-slate-100 disabled:text-slate-500"
+                  onChange={(e) => updateFormData({ name: e.target.value })}
+                  className="w-full px-3.5 py-2.5 text-base rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium disabled:bg-slate-100 disabled:text-slate-500"
                 />
               </div>
 
               {/* Phone */}
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label htmlFor="quiz-phone-input" className="block text-xs font-semibold text-slate-700 mb-1">
                   Номер телефона (для согласования времени с мастером):
                 </label>
                 <input
+                  id="quiz-phone-input"
                   type="tel"
                   required
                   disabled={isRetryLocked}
                   placeholder="+7 (___) ___-__-__"
                   value={formData.phone}
                   onChange={handlePhoneChange}
-                  className={`w-full px-3.5 py-2.5 text-sm rounded-xl border focus:outline-none focus:ring-2 font-medium disabled:bg-slate-100 disabled:text-slate-500 ${
+                  className={`w-full px-3.5 py-2.5 text-base rounded-xl border focus:outline-none focus:ring-2 font-medium disabled:bg-slate-100 disabled:text-slate-500 ${
                     phoneError ? 'border-red-500 focus:ring-red-400' : 'border-slate-300 focus:ring-blue-500'
                   }`}
                 />
@@ -495,7 +584,9 @@ export default function Quiz({ onQuizSubmit }) {
                     >
                       {submitFeedback.retryAllowed
                         ? `Данные заявки (${leadId}) сохранены в форме. Вы можете повторить отправку через несколько секунд.`
-                        : `Номер обращения: ${leadId}. Повторно отправлять форму не нужно — диспетчер проверит запись вручную.`}
+                        : submitFeedback.type === 'repair_required'
+                          ? `Номер обращения: ${leadId}. Повторно отправлять форму не нужно — диспетчер проверит запись вручную.`
+                          : `Номер обращения: ${leadId}. Повторная автоматическая отправка заблокирована — пожалуйста, уточните статус у диспетчера по телефону.`}
                     </div>
                     <div className="mt-2 pt-2 border-t border-slate-900/10">
                       <a
@@ -519,7 +610,11 @@ export default function Quiz({ onQuizSubmit }) {
                 {isSubmitting ? (
                   <span>Передаём заявку диспетчеру...</span>
                 ) : isRetryLocked ? (
-                  <span>Заявка сохранена (на ручной сверке)</span>
+                  <span>
+                    {submitFeedback?.type === 'repair_required'
+                      ? 'Заявка сохранена (на ручной сверке)'
+                      : 'Повторная отправка заблокирована'}
+                  </span>
                 ) : (
                   <>
                     <span>Вызвать мастера со скидкой 10%</span>

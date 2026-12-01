@@ -14,6 +14,7 @@ import { submitLead } from './services/leadService';
 
 export default function App() {
   const [activeModalLead, setActiveModalLead] = useState(null);
+  const [quizSessionKey, setQuizSessionKey] = useState(0);
 
   const handleQuizSubmit = async (newLead) => {
     // 1. Submit to serverless backend (Netlify Function / Telegram / Sheets)
@@ -27,7 +28,13 @@ export default function App() {
         deliveryStatus: result.deliveryStatus,
         channels: result.channels,
       });
-      return { success: true, lead: result.lead };
+      return {
+        success: true,
+        deliveryStatus: result.deliveryStatus,
+        channels: result.channels,
+        leadId: result.leadId || newLead.id,
+        lead: result.lead,
+      };
     }
 
     // 3. If delivery failed, conflicted (409 REPAIR_REQUIRED), or channels unconfigured, return honest status to form
@@ -41,6 +48,11 @@ export default function App() {
       channels: result.channels,
       leadId: result.leadId || newLead.id,
     };
+  };
+
+  const handleCloseSuccessModal = () => {
+    setActiveModalLead(null);
+    setQuizSessionKey((prev) => prev + 1);
   };
 
   const scrollToQuiz = () => {
@@ -58,7 +70,7 @@ export default function App() {
       {/* Main Content */}
       <main className="flex-1">
         <Hero onStartQuiz={scrollToQuiz} />
-        <Quiz onQuizSubmit={handleQuizSubmit} />
+        <Quiz key={quizSessionKey} onQuizSubmit={handleQuizSubmit} />
         <TrustSection onSelectService={scrollToQuiz} />
         <MastersSection onSelectMaster={scrollToQuiz} />
         <ReviewsSection />
@@ -78,7 +90,7 @@ export default function App() {
       {activeModalLead && (
         <SuccessModal
           lead={activeModalLead}
-          onClose={() => setActiveModalLead(null)}
+          onClose={handleCloseSuccessModal}
         />
       )}
     </div>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldCheck, Award, MapPin, Wrench, CheckCircle2, Star } from 'lucide-react';
+import { ShieldCheck, MapPin, Wrench, CheckCircle2, Star } from 'lucide-react';
 
 const MASTERS = [
   {
@@ -81,17 +81,17 @@ export default function MastersSection({ onSelectMaster }) {
               className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-sm hover:shadow-md transition-all flex flex-col justify-between"
             >
               <div>
-                <div className="flex items-start justify-between gap-3 mb-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-100 to-indigo-100 border border-blue-200 flex items-center justify-center text-2xl shadow-xs">
+                <div className="flex flex-wrap min-[380px]:flex-nowrap items-start justify-between gap-2 sm:gap-3 mb-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-12 h-12 shrink-0 rounded-2xl bg-gradient-to-br from-blue-100 to-indigo-100 border border-blue-200 flex items-center justify-center text-2xl shadow-xs">
                       {m.avatar}
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <h4 className="font-bold text-slate-900 text-sm sm:text-base">{m.name}</h4>
                         <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" title="Проверен службой безопасности" />
                       </div>
-                      <div className="flex items-center gap-2 text-xs text-slate-500">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
                         <span className="font-medium text-slate-700">{m.experience}</span>
                         <span>•</span>
                         <span className="flex items-center gap-0.5 text-amber-600 font-bold">
@@ -102,7 +102,7 @@ export default function MastersSection({ onSelectMaster }) {
                     </div>
                   </div>
 
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full max-w-full min-[380px]:max-w-[52%] text-left min-[380px]:text-right leading-snug shrink-0 ${
                     m.status.includes('Свободен') 
                       ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' 
                       : 'bg-amber-50 text-amber-700 border border-amber-200'

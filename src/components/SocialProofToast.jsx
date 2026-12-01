@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { CheckCircle2, Wrench, X } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { CheckCircle2, X } from 'lucide-react';
 
 const EVENTS = [
   { text: 'Мастер Александр выехал на заказ', location: 'м. Сокол (САО)', time: '3 мин назад', type: 'dispatch' },
@@ -9,11 +9,168 @@ const EVENTS = [
   { text: 'Новая заявка: не морозит Liebherr', location: 'м. Крылатское (ЗАО)', time: '2 мин назад', type: 'lead' },
 ];
 
+function getQuizViewportState() {
+  if (typeof document === 'undefined' || typeof window === 'undefined') {
+    return {
+      isQuizOnScreen: false,
+      inQuizZone: false,
+      isExitedQuiz: true,
+      hasVisibleInputFocus: false,
+    };
+  }
+
+  const quizEl = document.getElementById('quiz-calculator');
+  if (!quizEl) {
+    return {
+      isQuizOnScreen: false,
+      inQuizZone: false,
+      isExitedQuiz: true,
+      hasVisibleInputFocus: false,
+    };
+  }
+
+  const vh = window.innerHeight;
+  const quizRect = quizEl.getBoundingClientRect();
+  const isQuizOnScreen = quizRect.bottom > 80 && quizRect.top < vh - 80;
+
+  let hasVisibleInputFocus = false;
+  const activeEl = document.activeElement;
+  if (activeEl && activeEl !== document.body && quizEl.contains(activeEl)) {
+    const ar = activeEl.getBoundingClientRect();
+    const isActiveVisible = ar.width > 0 && ar.height > 0 && ar.bottom > 60 && ar.top < vh - 60;
+    if (isActiveVisible) {
+      const tag = activeEl.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+        hasVisibleInputFocus = true;
+      }
+    }
+  }
+
+  const headerSafeTop = 72;
+  const isAtHeroTop = window.scrollY <= 40 && quizRect.top >= 280;
+  const isPastQuizDownward = quizRect.bottom <= headerSafeTop;
+  const isAboveQuizUpward = isAtHeroTop || quizRect.top >= vh - 80;
+  const isExitedQuiz = isPastQuizDownward || isAboveQuizUpward;
+
+  let actionControlsVisible = false;
+  if (!isAtHeroTop && !isPastQuizDownward) {
+    const actionControls = quizEl.querySelector('button[type="submit"]') || quizEl.querySelector('.mt-6.pt-4');
+    if (actionControls) {
+      const ar = actionControls.getBoundingClientRect();
+      if (ar.top < vh - 60 && ar.bottom > headerSafeTop) {
+        actionControlsVisible = true;
+      }
+    }
+  }
+
+  // Suppress whenever any active/visible part of the quiz (top, middle, or bottom) is in the viewport
+  // after leaving the initial Hero top area, until the user fully exits upward to Hero or downward past Header.
+  const isPartiallyOrFullyVisible = quizRect.top < vh - 80 && quizRect.bottom > headerSafeTop;
+  const inQuizZone =
+    !isPastQuizDownward &&
+    !isAtHeroTop &&
+    (isPartiallyOrFullyVisible || actionControlsVisible);
+
+  return {
+    isQuizOnScreen,
+    inQuizZone,
+    isExitedQuiz,
+    hasVisibleInputFocus,
+  };
+}
+
+function shouldSuppressForQuiz(quizInteracting) {
+  const state = getQuizViewportState();
+
+  if (state.hasVisibleInputFocus) {
+    return true;
+  }
+
+  if (quizInteracting && state.isQuizOnScreen) {
+    return true;
+  }
+
+  if (state.inQuizZone) {
+    return true;
+  }
+
+  return false;
+}
+
 export default function SocialProofToast() {
   const [currentEvent, setCurrentEvent] = useState(null);
   const [isVisible, setIsVisible] = useState(false);
+  const isVisibleRef = useRef(false);
+  const quizInteractingRef = useRef(false);
+  const hideTimerRef = useRef(null);
+  const rafIdRef = useRef(null);
+
+  const hideToast = () => {
+    if (hideTimerRef.current !== null) {
+      clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+    if (isVisibleRef.current) {
+      isVisibleRef.current = false;
+      setIsVisible(false);
+    }
+  };
 
   useEffect(() => {
+    const syncQuizVisibility = () => {
+      const state = getQuizViewportState();
+      if (state.isExitedQuiz && !state.hasVisibleInputFocus) {
+        quizInteractingRef.current = false;
+      }
+      if (shouldSuppressForQuiz(quizInteractingRef.current)) {
+        hideToast();
+      }
+    };
+
+    const scheduleSyncQuizVisibility = () => {
+      if (rafIdRef.current !== null) return;
+      rafIdRef.current = window.requestAnimationFrame(() => {
+        rafIdRef.current = null;
+        syncQuizVisibility();
+      });
+    };
+
+    const handleQuizInteraction = (e) => {
+      const quizEl = document.getElementById('quiz-calculator');
+      if (quizEl && e.target instanceof Node && quizEl.contains(e.target)) {
+        quizInteractingRef.current = true;
+        hideToast();
+      }
+    };
+
+    const triggerRandomEvent = () => {
+      if (shouldSuppressForQuiz(quizInteractingRef.current)) {
+        hideToast();
+        return;
+      }
+
+      const random = EVENTS[Math.floor(Math.random() * EVENTS.length)];
+      isVisibleRef.current = true;
+      setCurrentEvent(random);
+      setIsVisible(true);
+
+      if (hideTimerRef.current !== null) {
+        clearTimeout(hideTimerRef.current);
+      }
+      hideTimerRef.current = setTimeout(() => {
+        hideTimerRef.current = null;
+        if (isVisibleRef.current) {
+          isVisibleRef.current = false;
+          setIsVisible(false);
+        }
+      }, 5000);
+    };
+
+    window.addEventListener('scroll', scheduleSyncQuizVisibility, { passive: true });
+    window.addEventListener('resize', scheduleSyncQuizVisibility, { passive: true });
+    document.addEventListener('pointerdown', handleQuizInteraction, { passive: true });
+    document.addEventListener('focusin', handleQuizInteraction);
+
     // Show first toast after 4 seconds
     const initialTimer = setTimeout(() => {
       triggerRandomEvent();
@@ -27,18 +184,20 @@ export default function SocialProofToast() {
     return () => {
       clearTimeout(initialTimer);
       clearInterval(interval);
+      if (hideTimerRef.current !== null) {
+        clearTimeout(hideTimerRef.current);
+        hideTimerRef.current = null;
+      }
+      if (rafIdRef.current !== null) {
+        window.cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
+      window.removeEventListener('scroll', scheduleSyncQuizVisibility);
+      window.removeEventListener('resize', scheduleSyncQuizVisibility);
+      document.removeEventListener('pointerdown', handleQuizInteraction);
+      document.removeEventListener('focusin', handleQuizInteraction);
     };
   }, []);
-
-  const triggerRandomEvent = () => {
-    const random = EVENTS[Math.floor(Math.random() * EVENTS.length)];
-    setCurrentEvent(random);
-    setIsVisible(true);
-
-    setTimeout(() => {
-      setIsVisible(false);
-    }, 5000);
-  };
 
   if (!currentEvent || !isVisible) return null;
 
@@ -60,7 +219,8 @@ export default function SocialProofToast() {
       </div>
 
       <button
-        onClick={() => setIsVisible(false)}
+        type="button"
+        onClick={hideToast}
         className="text-slate-400 hover:text-slate-600 p-0.5 rounded-full"
       >
         <X className="w-3.5 h-3.5" />

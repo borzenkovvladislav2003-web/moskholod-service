@@ -20,3 +20,11 @@
     opacity: 0.6;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in,
+  .animate-slide-up,
+  .pulsing-badge {
+    animation: none !important;
+  }
+}

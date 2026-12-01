@@ -1,6 +1,5 @@
 import React from 'react';
-import { MapPin, Phone, ShieldCheck } from 'lucide-react';
-import Logo from './Logo';
+import { Phone } from 'lucide-react';
 import { CONTACT_PHONE } from '../config/contacts.js';
 
 export default function Footer() {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldCheck, Clock, CheckCircle2, Award, Zap, Phone } from 'lucide-react';
+import { ShieldCheck, Clock, CheckCircle2, Zap, Phone } from 'lucide-react';
 import { CONTACT_PHONE } from '../config/contacts.js';
 
 export default function Hero({ onStartQuiz }) {

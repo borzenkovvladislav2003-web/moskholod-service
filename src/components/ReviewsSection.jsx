@@ -1,5 +1,5 @@
 import React from 'react';
-import { Star, CheckCircle2, ShieldCheck, MapPin, Calendar } from 'lucide-react';
+import { Star, MapPin, Calendar } from 'lucide-react';
 
 const REVIEWS = [
   {
