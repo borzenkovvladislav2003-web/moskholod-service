@@ -7,8 +7,10 @@ import {
   Sparkles, 
   ShieldCheck, 
   Tag,
-  Calculator
+  Calculator,
+  Phone
 } from 'lucide-react';
+import { CONTACT_PHONE } from '../config/contacts.js';
 
 export function generateSecureLeadId() {
   const bytes = new Uint8Array(12); // 96 бит криптостойкой энтропии (24 hex-символа)
@@ -494,6 +496,15 @@ export default function Quiz({ onQuizSubmit }) {
                       {submitFeedback.retryAllowed
                         ? `Данные заявки (${leadId}) сохранены в форме. Вы можете повторить отправку через несколько секунд.`
                         : `Номер обращения: ${leadId}. Повторно отправлять форму не нужно — диспетчер проверит запись вручную.`}
+                    </div>
+                    <div className="mt-2 pt-2 border-t border-slate-900/10">
+                      <a
+                        href={CONTACT_PHONE.href}
+                        className="inline-flex items-center gap-1.5 font-bold underline underline-offset-2 hover:opacity-80"
+                      >
+                        <Phone className="w-3.5 h-3.5 shrink-0" />
+                        <span>Позвонить диспетчеру: {CONTACT_PHONE.display}</span>
+                      </a>
                     </div>
                   </div>
                 </div>

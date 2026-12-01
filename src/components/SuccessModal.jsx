@@ -1,5 +1,6 @@
 import React from 'react';
-import { CheckCircle2, Clock, X } from 'lucide-react';
+import { CheckCircle2, Clock, Phone, X } from 'lucide-react';
+import { CONTACT_PHONE } from '../config/contacts.js';
 
 export function resolveModalPresentation(deliveryStatus) {
   switch (deliveryStatus) {
@@ -57,8 +58,8 @@ export default function SuccessModal({ lead, onClose }) {
   const isBlue = ui.tone === 'blue';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
-      <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 relative text-center">
+    <div className="fixed inset-0 z-50 overflow-y-auto flex items-start justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+      <div className="my-auto bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 relative text-center">
         {/* Close */}
         <button
           onClick={onClose}
@@ -121,6 +122,14 @@ export default function SuccessModal({ lead, onClose }) {
 
         {/* Action button */}
         <div className="space-y-2">
+          <a
+            href={CONTACT_PHONE.href}
+            className="w-full py-2.5 px-4 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors"
+          >
+            <Phone className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>Если вопрос срочный: {CONTACT_PHONE.display}</span>
+          </a>
+
           <button
             onClick={onClose}
             className="w-full py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs sm:text-sm transition-colors"

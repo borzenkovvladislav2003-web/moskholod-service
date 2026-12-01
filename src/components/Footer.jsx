@@ -1,6 +1,7 @@
 import React from 'react';
-import { MapPin, ShieldCheck } from 'lucide-react';
+import { MapPin, Phone, ShieldCheck } from 'lucide-react';
 import Logo from './Logo';
+import { CONTACT_PHONE } from '../config/contacts.js';
 
 export default function Footer() {
   return (
@@ -18,7 +19,15 @@ export default function Footer() {
             <span className="text-slate-500">• Москва и Московская область</span>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-4">
+            <a
+              href={CONTACT_PHONE.href}
+              className="inline-flex items-center gap-1.5 font-bold text-sm text-emerald-400 hover:text-emerald-300 transition-colors"
+            >
+              <Phone className="w-4 h-4 shrink-0" />
+              <span>{CONTACT_PHONE.display}</span>
+            </a>
+            <span className="hidden sm:inline text-slate-700">•</span>
             <span className="text-slate-300 font-medium">Приём заявок на сайте: круглосуточно</span>
           </div>
         </div>

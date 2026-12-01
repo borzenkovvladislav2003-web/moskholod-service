@@ -1,5 +1,6 @@
 import React from 'react';
-import { ShieldCheck, Clock, CheckCircle2, Award, Zap } from 'lucide-react';
+import { ShieldCheck, Clock, CheckCircle2, Award, Zap, Phone } from 'lucide-react';
+import { CONTACT_PHONE } from '../config/contacts.js';
 
 export default function Hero({ onStartQuiz }) {
   return (
@@ -29,6 +30,17 @@ export default function Hero({ onStartQuiz }) {
             <Zap className="w-5 h-5 text-amber-300 fill-amber-300" />
             <span>Рассчитать стоимость со скидкой 10%</span>
           </button>
+
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5 text-xs sm:text-sm text-slate-600">
+            <span>Или позвоните напрямую:</span>
+            <a
+              href={CONTACT_PHONE.href}
+              className="inline-flex items-center gap-1.5 font-bold text-slate-900 hover:text-blue-600 transition-colors"
+            >
+              <Phone className="w-3.5 h-3.5 text-emerald-600" />
+              <span>{CONTACT_PHONE.display}</span>
+            </a>
+          </div>
         </div>
 
         {/* 3 Value Badges */}
